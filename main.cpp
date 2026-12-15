@@ -1,4 +1,5 @@
 #include "simulador.h"
+#include "mmu.h"
 #include <iostream>
 #include <sstream>
 #include <vector>
@@ -561,6 +562,10 @@ static void scheduler_tick() {
             proc->response_time = t - proc->arrival_time;
             proc->is_first_response = true;
         }
+        // Acceso síncrono a memoria (MMU) antes de consumir el ciclo de CPU
+        int ref_index = proc->initial_burst - proc->remaining_burst;
+        mmu.access_memory(proc->pid, ref_index, clock_ticks + 1);
+
         proc->remaining_burst--;
         quantum_used++;
         gantt_record(proc->pid, proc->name, t);
@@ -583,6 +588,8 @@ static void scheduler_tick() {
             proc->remaining_burst = 0;
             proc->state = FINALIZADO;
             proc->turnaround_time = clock_ticks - proc->arrival_time;
+            // Liberar los marcos físicos ocupados por el proceso al finalizar
+            mmu.free_process(proc->pid);
             running_pid = -1;
             quantum_used = 0;
         } else if (current_algo == "RR" && quantum_used >= current_quantum) {

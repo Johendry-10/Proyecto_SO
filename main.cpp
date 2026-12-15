@@ -11,7 +11,7 @@
 #include <iomanip>
 #include <atomic>
 
-// Definición de variables globales declaradas en simulador.h
+// Definicion de variables globales declaradas en simulador.h
 std::queue<PCB> ready_queue;
 std::vector<PCB> process_list;
 int clock_ticks = 0;
@@ -33,12 +33,12 @@ void gantt_record(int pid, const std::string& name, int tick) {
     }
 }
 
-// Función auxiliar para verificar si un string es un número
+// Funcion auxiliar para verificar si un string es un numero
 bool is_number(const std::string& s) {
-    return !s.empty() && std::find_if(s.begin(), s.end(), [](unsigned char c) { return !std::isdigit(c); }) == s.end();
+    return !s.empty() && s.size() <= 9 && std::find_if(s.begin(), s.end(), [](unsigned char c) { return !std::isdigit(c); }) == s.end();
 }
 
-// Función auxiliar para convertir el estado a String
+// Funcion auxiliar para convertir el estado a String
 std::string state_to_string(ProcessState state) {
     switch(state) {
         case NUEVO: return "NEW";
@@ -67,6 +67,8 @@ void* cli_thread_func(void* arg) {
             tokens.push_back(token);
         }
 
+        if (tokens.empty()) continue;
+
         std::string command = tokens[0];
 
         if (command == "exit") {
@@ -74,9 +76,9 @@ void* cli_thread_func(void* arg) {
             break;
         }
         else if (command == "create") {
-            if (tokens.size() < 3 || tokens.size() > 4) {
-                std::cout << "[ERROR DE SINTAXIS]: Parámetros insuficientes o en exceso.\n"
-                          << "Uso correcto: create <nombre> <burst_time> [prioridad]\n"; 
+            if (tokens.size() < 4 || tokens.size() > 5) {
+                std::cout << "[ERROR DE SINTAXIS]: Parametros insuficientes o en exceso.\n"
+                          << "Uso correcto: create <nombre> <burst_time> <tam_kb> [prioridad]\n";
                 continue;
             }
 
@@ -84,7 +86,7 @@ void* cli_thread_func(void* arg) {
             std::string burst_str = tokens[2];
             
             if (!is_number(burst_str)) {
-                std::cout << "[ERROR DE TIPO]: El burst_time debe ser un número entero positivo.\n";
+                std::cout << "[ERROR DE TIPO]: El burst_time debe ser un numero entero positivo.\n";
                 continue;
             }
             int burst = std::stoi(burst_str);
@@ -93,11 +95,22 @@ void* cli_thread_func(void* arg) {
                  continue;
             }
 
+            std::string size_str = tokens[3];
+            if (!is_number(size_str)) {
+                std::cout << "[ERROR DE TIPO]: El tam_kb debe ser un numero entero positivo.\n";
+                continue;
+            }
+            int size_kb = std::stoi(size_str);
+            if (size_kb <= 0) {
+                std::cout << "[ERROR DE RANGO]: El tam_kb debe ser mayor a 0.\n";
+                continue;
+            }
+
             int priority = 3;
-            if (tokens.size() == 4) {
-                std::string prio_str = tokens[3];
+            if (tokens.size() == 5) {
+                std::string prio_str = tokens[4];
                 if (!is_number(prio_str)) {
-                    std::cout << "[ERROR DE TIPO]: La prioridad debe ser un número entero.\n";
+                    std::cout << "[ERROR DE TIPO]: La prioridad debe ser un numero entero.\n";
                     continue;
                 }
                 priority = std::stoi(prio_str);
@@ -107,7 +120,7 @@ void* cli_thread_func(void* arg) {
                 }
             }
 
-            // --- SECCIÓN CRÍTICA ---
+            // --- SECCION CRITICA ---
             pthread_mutex_lock(&system_mutex);//hace lock para que se puede escribir o leer
             
             PCB new_process;
@@ -128,8 +141,10 @@ void* cli_thread_func(void* arg) {
             new_process.state = LISTO; 
             ready_queue.push(new_process);
 
-            std::cout << "Proceso '" << name << "' creado exitosamente con PID " << new_process.pid 
-                      << " (Burst: " << burst << ", Prioridad: " << priority << ").\n";
+            mmu.register_process(new_process.pid, new_process.name, burst, size_kb);
+
+            std::cout << "Proceso '" << name << "' creado exitosamente con PID " << new_process.pid
+                      << " (Burst: " << burst << ", Tam: " << size_kb << " KB, Prioridad: " << priority << ").\n";
 
             pthread_mutex_unlock(&system_mutex);//hace unlock para seguir corriendo
 
@@ -166,7 +181,7 @@ void* cli_thread_func(void* arg) {
             }
             
             if (!is_number(tokens[1])) {
-                std::cout << "[ERROR DE TIPO]: El PID debe ser un número entero positivo.\n";
+                std::cout << "[ERROR DE TIPO]: El PID debe ser un numero entero positivo.\n";
                 continue;
             }
             
@@ -185,14 +200,14 @@ void* cli_thread_func(void* arg) {
                     std::cout << "Estado Actual      : " << state_to_string(p.state) << "\n";
                     std::cout << "Prioridad          : " << p.priority << "\n";
                     std::cout << "Tiempo de Llegada  : " << p.arrival_time << " ticks\n";
-                    std::cout << "Ráfaga Inicial     : " << p.initial_burst << " ticks\n";
-                    std::cout << "Ráfaga Restante    : " << p.remaining_burst << " ticks\n";
+                    std::cout << "Rafaga Inicial     : " << p.initial_burst << " ticks\n";
+                    std::cout << "Rafaga Restante    : " << p.remaining_burst << " ticks\n";
                     std::cout << "Tiempo de Espera   : " << p.waiting_time << " ticks\n";
                     
                     if (p.state == FINALIZADO) {
                         std::cout << "Tiempo de Retorno  : " << p.turnaround_time << " ticks\n";
                     } else {
-                        std::cout << "Tiempo de Retorno  : N/A (En ejecución o listo)\n";
+                        std::cout << "Tiempo de Retorno  : N/A (En ejecucion o listo)\n";
                     }
                     std::cout << "Tiempo de Respuesta: " << p.response_time << " ticks\n";
                     break;
@@ -206,7 +221,7 @@ void* cli_thread_func(void* arg) {
         }
         else if (command == "load") {
             if (tokens.size() != 2) {
-                std::cout << "[ERROR DE SINTAXIS]: Uso correcto: load <archivo>\n";
+                std::cout << "[ERROR DE SINTAXIS]: Uso correcto: load <archivo> (columnas: NOMBRE, BURST, PRIO, ARRIVAL, TAM_KB)\n";
                 continue;
             }
 
@@ -234,17 +249,31 @@ void* cli_thread_func(void* arg) {
                     cell.erase(cell.find_last_not_of(" \t") + 1);
                     row.push_back(cell);
                 }
-                if (row.size() != 4) {
-                    std::cout << "[ADVERTENCIA]: Formato incorrecto omitido en la línea: " << line << "\n";
+                if (row.size() != 5) {
+                    std::cout << "[ADVERTENCIA]: Formato incorrecto omitido en la linea: " << line << "\n";
                     continue;
                 }
 
                 std::string name = row[0];
+                bool numeric = !name.empty();
+                for (int c = 1; c < 5; c++) {
+                    if (!is_number(row[c])) numeric = false;
+                }
+                if (!numeric) {
+                    std::cout << "[ADVERTENCIA]: Valores invalidos omitidos en la linea: " << line << "\n";
+                    continue;
+                }
+
                 int burst = std::stoi(row[1]);
                 int priority = std::stoi(row[2]);
                 int arrival = std::stoi(row[3]);
+                int size_kb = std::stoi(row[4]);
+                if (burst <= 0 || priority < 1 || priority > 5 || size_kb <= 0) {
+                    std::cout << "[ADVERTENCIA]: Valores fuera de rango omitidos en la linea: " << line << "\n";
+                    continue;
+                }
 
-                // --- SECCIÓN CRÍTICA ---
+                // --- SECCION CRITICA ---
                 pthread_mutex_lock(&system_mutex);
                 
                 PCB new_process;
@@ -252,7 +281,8 @@ void* cli_thread_func(void* arg) {
                 new_process.name = name;
                 new_process.state = NUEVO;
                 new_process.priority = priority;
-                new_process.arrival_time = arrival; 
+                new_process.arrival_time = arrival;
+                mmu.register_process(new_process.pid, new_process.name, burst, size_kb);
                 new_process.initial_burst = burst;
                 new_process.remaining_burst = burst;
                 new_process.waiting_time = 0;
@@ -281,14 +311,14 @@ void* cli_thread_func(void* arg) {
 
             std::string algo = tokens[1];
             if (algo != "RR" && algo != "SRTF") {
-                std::cout << "[ERROR DE PARAMETRO]: Algoritmo no reconocido. Algoritmos válidos: RR, SRTF.\n";
+                std::cout << "[ERROR DE PARAMETRO]: Algoritmo no reconocido. Algoritmos validos: RR, SRTF.\n";
                 continue;
             }
 
             int quantum = 2; 
             if (algo == "RR" && tokens.size() == 3) {
                 if (!is_number(tokens[2])) {
-                    std::cout << "[ERROR DE TIPO]: El quantum debe ser un número entero positivo.\n";
+                    std::cout << "[ERROR DE TIPO]: El quantum debe ser un numero entero positivo.\n";
                     continue;
                 }
                 quantum = std::stoi(tokens[2]);
@@ -297,7 +327,7 @@ void* cli_thread_func(void* arg) {
                     continue;
                 }
             } else if (algo == "SRTF" && tokens.size() == 3) {
-                std::cout << "[ADVERTENCIA]: SRTF no utiliza quantum. Se ignorará el valor ingresado.\n";
+                std::cout << "[ADVERTENCIA]: SRTF no utiliza quantum. Se ignorara el valor ingresado.\n";
             }
 
             pthread_mutex_lock(&system_mutex);
@@ -305,7 +335,7 @@ void* cli_thread_func(void* arg) {
             current_quantum = quantum;
             pthread_mutex_unlock(&system_mutex);
 
-            std::cout << "Algoritmo de planificación actualizado a: " << current_algo;
+            std::cout << "Algoritmo de planificacion actualizado a: " << current_algo;
             if (current_algo == "RR") std::cout << " (Quantum: " << current_quantum << ")";
             std::cout << "\n";
         }
@@ -315,7 +345,7 @@ void* cli_thread_func(void* arg) {
                 continue;
             }
             if (!is_number(tokens[1])) {
-                std::cout << "[ERROR DE TIPO]: La velocidad debe ser un valor numérico válido.\n";
+                std::cout << "[ERROR DE TIPO]: La velocidad debe ser un valor numerico valido.\n";
                 continue;
             }
             
@@ -344,9 +374,9 @@ void* cli_thread_func(void* arg) {
             pthread_mutex_unlock(&system_mutex);
 
             if (already) {
-                std::cout << (target ? "La simulación ya está en ejecución.\n" : "La simulación ya está pausada.\n");
+                std::cout << (target ? "La simulacion ya esta en ejecucion.\n" : "La simulacion ya esta pausada.\n");
             } else {
-                std::cout << (target ? "Simulación iniciada.\n" : "Simulación pausada.\n");
+                std::cout << (target ? "Simulacion iniciada.\n" : "Simulacion pausada.\n");
             }
         }
         else if (command == "gantt") {
@@ -357,7 +387,7 @@ void* cli_thread_func(void* arg) {
 
             pthread_mutex_lock(&system_mutex);
             if (gantt_log.empty()) {
-                std::cout << "El historial de ejecución está vacío.\n";
+                std::cout << "El historial de ejecucion esta vacio.\n";
             } else {
                 for (size_t i = 0; i < gantt_log.size(); i++) {
                     const GanttEvent& e = gantt_log[i];
@@ -403,23 +433,170 @@ void* cli_thread_func(void* arg) {
             std::cout << "Tiempo Promedio de Retorno : " << avg_tat << " ticks\n";
             std::cout << "Uso de CPU : " << usage << "%\n";
         }
+        else if (command == "set_repl") {
+            if (tokens.size() != 2) {
+                std::cout << "[ERROR DE SINTAXIS]: Uso correcto: set_repl <algoritmo>\n";
+                continue;
+            }
+
+            pthread_mutex_lock(&system_mutex);
+            bool ok = mmu.set_replacement_policy(tokens[1]);
+            std::string policy = mmu.get_replacement_policy();
+            pthread_mutex_unlock(&system_mutex);
+
+            if (!ok) {
+                std::cout << "[ERROR DE PARAMETRO]: Algoritmo no reconocido. Algoritmos validos: FIFO, LRU.\n";
+                continue;
+            }
+            std::cout << "Politica de reemplazo actualizada a: " << policy << "\n";
+        }
+        else if (command == "mem") {
+            if (tokens.size() > 1) {
+                std::cout << "[ERROR DE SINTAXIS]: El comando 'mem' no recibe argumentos.\n";
+                continue;
+            }
+
+            pthread_mutex_lock(&system_mutex);
+            const auto& frames = mmu.get_frames();
+            std::string border(50, '=');
+            std::cout << border << "\n";
+            std::cout << "       MAPA DE MEMORIA PRINCIPAL (" << RAM_SIZE_KB << " KB / " << NUM_FRAMES
+                      << " Marcos de " << PAGE_SIZE_KB << " KB)\n";
+            std::cout << "       Politica de Reemplazo: " << mmu.get_replacement_policy()
+                      << " | Conjunto Residente: " << MAX_RESIDENT_FRAMES << " marcos\n";
+            std::cout << border << "\n";
+            int half = NUM_FRAMES / 2;
+            for (int i = 0; i < half; i++) {
+                for (int idx : {i, i + half}) {
+                    const Frame& f = frames[idx];
+                    std::ostringstream cell;
+                    cell << "Marco " << std::setw(2) << std::setfill('0') << f.frame_id << " : ";
+                    if (f.is_free) cell << "[FREE]";
+                    else cell << "[PID " << f.pid << " - Pag " << f.page_number << "]";
+                    std::cout << std::left << std::setw(30) << cell.str();
+                }
+                std::cout << "\n";
+            }
+            int occupied = mmu.get_occupied_frames_count();
+            std::cout << border << "\n";
+            std::cout << std::fixed << std::setprecision(2);
+            std::cout << "Marcos Ocupados: " << occupied << " / " << NUM_FRAMES
+                      << " (" << (100.0 * occupied / NUM_FRAMES) << "%)\n";
+            pthread_mutex_unlock(&system_mutex);
+        }
+        else if (command == "pagetable") {
+            if (tokens.size() != 2) {
+                std::cout << "[ERROR DE SINTAXIS]: Uso correcto: pagetable <PID>\n";
+                continue;
+            }
+            if (!is_number(tokens[1])) {
+                std::cout << "[ERROR DE TIPO]: El PID debe ser un numero entero positivo.\n";
+                continue;
+            }
+
+            int pid_target = std::stoi(tokens[1]);
+
+            pthread_mutex_lock(&system_mutex);
+            const PageTable* pt = mmu.get_page_table(pid_target);
+            if (!pt) {
+                pthread_mutex_unlock(&system_mutex);
+                std::cout << "[ERROR]: El PID " << pid_target << " no existe en el sistema.\n";
+                continue;
+            }
+
+            auto center = [](const std::string& s, size_t w) {
+                size_t pad = w > s.size() ? w - s.size() : 0;
+                return std::string(pad / 2, ' ') + s + std::string(pad - pad / 2, ' ');
+            };
+            std::string border(50, '=');
+            std::cout << border << "\n";
+            std::cout << "     TABLA DE PAGINAS - Proceso: " << pt->process_name << " (PID: " << pt->pid << ")\n";
+            std::cout << "     Tamano: " << pt->size_kb << " KB | Total Paginas: " << pt->total_pages
+                      << " | Marcos: " << pt->resident_frames << "/" << MAX_RESIDENT_FRAMES << "\n";
+            std::cout << "     Secuencia Generada (" << pt->ref_string.size() << " ticks): [";
+            for (size_t i = 0; i < pt->ref_string.size(); i++) {
+                if (i > 0) std::cout << ", ";
+                std::cout << pt->ref_string[i];
+            }
+            std::cout << "]\n";
+            std::cout << border << "\n";
+            std::cout << "Pag. Logica | Marco Fisico | Bit Presencia (P) | Info (Carga/Uso)\n";
+            std::cout << std::string(64, '-') << "\n";
+            for (const auto& e : pt->entries) {
+                std::string info = e.present
+                    ? "Tick carga: " + std::to_string(e.load_tick) + " | Ultimo uso: " + std::to_string(e.last_used_tick)
+                    : "No cargada";
+                std::cout << center(std::to_string(e.page_number), 11) << " | "
+                          << center(e.present ? std::to_string(e.frame_number) : "-", 12) << " | "
+                          << center(e.present ? "1" : "0", 17) << " | "
+                          << info << "\n";
+            }
+            std::cout << border << "\n";
+            pthread_mutex_unlock(&system_mutex);
+        }
+        else if (command == "pagefaults") {
+            if (tokens.size() > 1) {
+                std::cout << "[ERROR DE SINTAXIS]: El comando 'pagefaults' no recibe argumentos.\n";
+                continue;
+            }
+
+            pthread_mutex_lock(&system_mutex);
+            const auto& log = mmu.get_event_log();
+            int hits = mmu.get_total_hits();
+            int faults = mmu.get_total_faults();
+            int replacements = mmu.get_total_replacements();
+
+            std::cout << "HISTORIAL DE FALLOS DE PAGINA Y REEMPLAZOS:\n";
+            if (log.empty()) {
+                std::cout << "No hay accesos a memoria registrados.\n";
+            }
+            for (const auto& ev : log) {
+                std::cout << "[Tick " << ev.tick << "] PID " << ev.pid << " (" << ev.process_name
+                          << ") -> Ref Pag " << ev.page_requested << " : ";
+                if (ev.is_hit) {
+                    std::cout << "PAGE HIT   -> En Marco " << ev.frame_assigned;
+                } else if (ev.had_replacement) {
+                    std::cout << "PAGE FAULT (Cuota llena) -> REEMPLAZO " << ev.policy_used << ": Sale Pag "
+                              << ev.victim_page << " (Marco " << ev.frame_assigned << "), Entra Pag "
+                              << ev.page_requested;
+                } else if (ev.frame_assigned >= 0) {
+                    std::cout << "PAGE FAULT -> Asignado Marco " << ev.frame_assigned;
+                } else {
+                    std::cout << "PAGE FAULT (Sin marco disponible)";
+                }
+                std::cout << "\n";
+            }
+
+            int total = hits + faults;
+            std::cout << std::fixed << std::setprecision(1);
+            std::cout << "\nRESUMEN DE MEMORIA:\n";
+            std::cout << "- Total Referencias : " << total << "\n";
+            std::cout << "- Page Hits         : " << hits << " (" << (total ? 100.0 * hits / total : 0.0) << "%)\n";
+            std::cout << "- Page Faults       : " << faults << " (" << (total ? 100.0 * faults / total : 0.0) << "%)\n";
+            std::cout << "- Total Reemplazos  : " << replacements << "\n";
+            pthread_mutex_unlock(&system_mutex);
+        }
         else if (command == "help") {
             if (tokens.size() > 1) {
                 std::cout << "[ERROR DE SINTAXIS]: El comando 'help' no recibe argumentos.\n";
                 continue;
             }
             std::cout << "=== MANUAL DE USUARIO CLI ===\n"
-                      << "create <nombre> <burst> [prioridad] : Crea un nuevo proceso.\n"
-                      << "load <archivo>                      : Carga procesos desde un archivo de texto.\n"
-                      << "ps                                  : Muestra el estado de todos los procesos.\n"
-                      << "pcb <PID>                           : Muestra el detalle del PCB de un proceso.\n"
-                      << "set_sched <algoritmo> [quantum]     : Cambia algoritmo activo (RR o SRTF).\n"
-                      << "set_speed <ms_por_tick>             : Ajusta retardo real del reloj simulado.\n"
-                      << "start                               : Inicia o reanuda la simulación de CPU.\n"
-                      << "pause                               : Pausa la simulación de CPU.\n"
-                      << "gantt                               : Muestra diagrama de Gantt.\n"
-                      << "stats                               : Muestra estadísticas del sistema.\n"
-                      << "exit                                : Finaliza la ejecución de forma limpia.\n";
+                      << "create <nombre> <burst> <tam_kb> [prio] : Crea un nuevo proceso.\n"
+                      << "load <archivo>                          : Carga procesos (NOMBRE, BURST, PRIO, ARRIVAL, TAM_KB).\n"
+                      << "ps                                      : Muestra el estado de todos los procesos.\n"
+                      << "pcb <PID>                               : Muestra el detalle del PCB de un proceso.\n"
+                      << "set_sched <algoritmo> [quantum]         : Cambia algoritmo activo (RR o SRTF).\n"
+                      << "set_speed <ms_por_tick>                 : Ajusta retardo real del reloj simulado.\n"
+                      << "set_repl <algoritmo>                    : Cambia politica de reemplazo (FIFO o LRU).\n"
+                      << "start                                   : Inicia o reanuda la simulacion de CPU.\n"
+                      << "pause                                   : Pausa la simulacion de CPU.\n"
+                      << "mem                                     : Muestra el mapa de los marcos de RAM.\n"
+                      << "pagetable <PID>                         : Muestra la tabla de paginas de un proceso.\n"
+                      << "pagefaults                              : Muestra la traza de hits, fallos y reemplazos.\n"
+                      << "gantt                                   : Muestra diagrama de Gantt.\n"
+                      << "stats                                   : Muestra estadisticas del sistema.\n"
+                      << "exit                                    : Finaliza la ejecucion de forma limpia.\n";
         }
         else {
              std::cout << "[ERROR]: Comando no reconocido.\n";
@@ -429,7 +606,7 @@ void* cli_thread_func(void* arg) {
     return nullptr;
 }
 
-// Hilo 2: Motor de Planificación y Algoritmos de CPU
+// Hilo 2: Motor de Planificacion y Algoritmos de CPU
 static int running_pid = -1;   // PID 
 static int quantum_used = 0;   // Ticks 
 
@@ -463,7 +640,7 @@ static void remove_from_ready_queue(int pid) {
     }
 }
 
-// Elimina de la cola entradas de procesos que ya no están LISTOS
+// Elimina de la cola entradas de procesos que ya no estan LISTOS
 static void purge_ready_queue() {
     size_t n = ready_queue.size();
     for (size_t i = 0; i < n; i++) {
@@ -474,7 +651,7 @@ static void purge_ready_queue() {
     }
 }
 
-// Gestión de llegadas: los procesos NUEVOS cuyo arrival_time ya se cumplió
+// Gestion de llegadas: los procesos NUEVOS cuyo arrival_time ya se cumplio
 static void admit_arrivals() {
     for (auto& p : process_list) {
         if (p.state == NUEVO && p.arrival_time <= clock_ticks) {
@@ -484,7 +661,7 @@ static void admit_arrivals() {
     }
 }
 
-// Devuelve el proceso que debe usar la CPU en este tick según el algoritmo
+// Devuelve el proceso que debe usar la CPU en este tick segun el algoritmo
 static PCB* pick_next_process() {
     PCB* current = (running_pid != -1) ? find_process(running_pid) : nullptr;
     if (current && current->state != EJECUCION) {
@@ -562,7 +739,7 @@ static void scheduler_tick() {
             proc->response_time = t - proc->arrival_time;
             proc->is_first_response = true;
         }
-        // Acceso síncrono a memoria (MMU) antes de consumir el ciclo de CPU
+        // Acceso sincrono a memoria (MMU) antes de consumir el ciclo de CPU
         int ref_index = proc->initial_burst - proc->remaining_burst;
         mmu.access_memory(proc->pid, ref_index, clock_ticks + 1);
 
@@ -588,7 +765,7 @@ static void scheduler_tick() {
             proc->remaining_burst = 0;
             proc->state = FINALIZADO;
             proc->turnaround_time = clock_ticks - proc->arrival_time;
-            // Liberar los marcos físicos ocupados por el proceso al finalizar
+            // Liberar los marcos fisicos ocupados por el proceso al finalizar
             mmu.free_process(proc->pid);
             running_pid = -1;
             quantum_used = 0;
@@ -616,8 +793,8 @@ void* cpu_thread_func(void* arg) {
             continue;
         }
 
-        // SECCIÓN CRÍTICA DE LA CPU: 
-        // Durante la ejecución de un "tick", el hilo CLI no podrá mostrar resultados
+        // SECCION CRITICA DE LA CPU: 
+        // Durante la ejecucion de un "tick", el hilo CLI no podra mostrar resultados
         pthread_mutex_lock(&system_mutex);
         if (is_cpu_running) scheduler_tick();
         pthread_mutex_unlock(&system_mutex);
@@ -647,6 +824,6 @@ int main() {
 
     pthread_mutex_destroy(&system_mutex);
 
-    std::cout << "Simulación cerrada correctamente.\n";
+    std::cout << "Simulacion cerrada correctamente.\n";
     return 0;
 }
